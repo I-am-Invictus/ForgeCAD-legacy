@@ -1,8 +1,8 @@
 # ARCHITECTURE.md — ForgeCAD Architecture
 
-> Describes the **implemented** architecture. As of bootstrap no application
-> code exists; sections marked *(target)* describe the agreed design intent
-> that Phases 0–1 must validate and implement. Update this file whenever the
+> Describes the **implemented** architecture (current as of Phase 1
+> completion, 2026-12-07). Sections marked *(target)* describe agreed
+> design intent not yet implemented. Update this file whenever the
 > implemented architecture changes.
 
 ---
@@ -33,7 +33,7 @@ Boundaries (non-negotiable):
   computes geometry.
 - The UI sends commands and receives state; it holds no model truth.
 
-## 2. Planned Rust Workspace *(target, finalized in Phases 0–1)*
+## 2. Rust Workspace *(finalized in Phases 0–1)*
 
 | Crate | Responsibility | State |
 |---|---|---|
@@ -41,9 +41,9 @@ Boundaries (non-negotiable):
 | `forge-kernel-truck` | truck adapter (ADR-0003): solid creation, extrude, Booleans, tessellation; tessellation-derived volume/area; panic-catching Boolean boundary. | Implemented (Phase 0) |
 | `forge-demo` | Native demo harness + analytic acceptance tests (headless, no DOM). | Implemented (Phase 0) |
 | `forge-wasm` | wasm-bindgen bridge: `WasmKernel`, `TriMesh` JS-facing API, mesh export. | Implemented (Phase 0, minimal) |
-| `forge-doc` | Document model: Document, PartStudio, Body, Feature; versioned serialization. | Phase 1 |
-| `forge-features` | Feature definitions and evaluation (extrude, cut, revolve, …), ordered history execution, dependency graph (Phase 6). | Later |
-| `forge-sketch` | 2D sketch geometry, constraint system, solver, DOF analysis. | Phase 2 |
+| `forge-doc` | Document model: Document, PartStudio, Body, Feature; versioned serialization (ADR-0004). | Implemented (Phase 1) |
+| `forge-features` | Feature definitions and evaluation (extrude, cut, revolve, …), ordered history execution, dependency graph (Phase 6). Seed-feature evaluation (box/cylinder) implemented in Phase 1. | Partial (Phase 1 seed evaluation; feature set Phase 3+) |
+| `forge-sketch` | 2D sketch geometry, constraint system, solver, DOF analysis. | Phase 2 (next) |
 
 Naming may adjust in Phase 0/1; responsibilities may not move across the
 kernel/UI boundary without an ADR.
@@ -81,21 +81,28 @@ never depends on kernel-specific types; truck-specific code lives in
 Details: `docs/architecture/PERFORMANCE.md` (budgets), Phase 0 demo proves
 the pipeline.
 
-## 6. Persistence
+## 6. Persistence (implemented in Phase 1, ADR-0004)
 
-- Document serialized to a **versioned** format (JSON envelope + geometry
-  payload strategy decided in Phase 1).
-- Every save bumps/validates `format_version`; loaders refuse or migrate
-  unknown/newer versions with explicit errors (never silent corruption).
-- Round-trip tests (save → load → compare) are mandatory from Phase 1 on.
+- Document serialized to a **versioned** UTF-8 JSON envelope
+  (`format_version`, `app_version`, `kernel.name`, `document` tree);
+  `.fcad` extension. Geometry is **derived state**: never stored,
+  reconstructed by re-evaluating the feature history through the kernel.
+- Every save validates `format_version`; loaders refuse newer versions
+  (`version_too_new`), apply the registered migration chain for older
+  versions (`version_unsupported` if none), and reject malformed trees —
+  explicit structured errors, never silent corruption or partial loads.
+- Round-trip tests (save → load → compare) are in place
+  (`crates/forge-doc/tests/persistence.rs`, E2E AC-1.4) and remain
+  mandatory from Phase 1 on.
 
-## 7. Current Implementation State
+## 7. Current Implementation State (as of Phase 1 completion, 2026-12-07)
 
 | Component | State |
 |---|---|
 | Documentation foundation | Implemented (bootstrap) |
-| Rust workspace | 5 crates: forge-kernel, forge-kernel-truck, forge-demo, forge-wasm (Phase 0); forge-doc/forge-features/forge-sketch pending |
-| Web application | `web/index.html` demo page (Three.js r187 vendored); product UI is Phase 1+ |
+| Rust workspace | 6 crates: forge-kernel, forge-kernel-truck, forge-demo, forge-wasm (Phase 0); forge-doc, forge-features (Phase 1, seed evaluation); forge-sketch pending (Phase 2) |
+| Web application | React 19 + TypeScript strict + Vite 6 + Three.js 0.187 product app (`web/src/`): document/studio/parts/feature-tree UI, viewport with orbit/pan/zoom + selection + edges, FS Access API save/load (Phase 1); Phase 0 demo preserved at `web/phase0/` |
 | Geometry kernel | **truck** via `forge-kernel-truck` (ADR-0003); OCCT/cadrum is the Phase 5 gate fallback |
-| WASM bridge | `forge-wasm` + wasm-bindgen 0.2.130; browser-facing engine 260,825 B gzipped |
-| Headless browser verification | geckodriver + Firefox 161 + Xvfb (procedure in Phase 0 handoff / DEVELOPMENT_SETUP §5) |
+| WASM bridge | `forge-wasm` `Engine` API + wasm-bindgen 0.2.130; browser-facing engine 478,953 B gzipped |
+| E2E testing | Playwright + chromium headless shell on Node 20.18.1 (`web/e2e/`, ADR-0005); 7 acceptance tests |
+| Headless browser verification | Playwright primary (ADR-0005); geckodriver + Firefox 161 + Xvfb documented as fallback (Phase 0 handoff §2.5 / DEVELOPMENT_SETUP §5) |

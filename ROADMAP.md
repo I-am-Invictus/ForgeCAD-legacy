@@ -44,6 +44,7 @@ completion requires Phase 7 UI for measurement tooling.
 **Spec:** `docs/phases/PHASE_0.md` · **Dependencies:** none.
 
 ### Phase 1 — Application Foundation
+**Status:** COMPLETE (2026-12-07, commit `d078d42c2f3a40083a535a96de3d61f89892ca74`; see `docs/phases/PHASE_1.md` §4 and `sessions/SESSION_2026-12-07_PHASE-1.md`)
 **Goal:** A minimal but real CAD document workflow.
 - Document model: Document → multiple Part Studios → multiple independent
   solid bodies.
@@ -109,9 +110,9 @@ completion requires Phase 7 UI for measurement tooling.
 
 | Phase | Name | Status | Acceptance |
 |---|---|---|---|
-| 0 | Technical Foundation | NOT STARTED | pending |
-| 1 | Application Foundation | NOT STARTED | pending |
-| 2 | Parametric Sketching | NOT STARTED | pending |
+| 0 | Technical Foundation | COMPLETE (2026-12-07) | 10/10 PASS |
+| 1 | Application Foundation | COMPLETE (2026-12-07) | 8/8 PASS |
+| 2 | Parametric Sketching | NOT STARTED (next) | pending |
 | 3 | Core Feature Modeling | NOT STARTED | pending |
 | 4 | Multi-Body Modeling | NOT STARTED | pending |
 | 5 | Advanced Features | NOT STARTED | pending |

@@ -5,6 +5,70 @@ Format loosely follows Keep a Changelog. Newest first.
 
 ## [Unreleased]
 
+### 2026-12-07 — Phase 1: Application Foundation COMPLETE
+
+Commit: `d078d42c2f3a40083a535a96de3d61f89892ca74`. All 8 acceptance
+criteria PASS (evidence: `sessions/SESSION_2026-12-07_PHASE-1.md` §4).
+Note: the Phase 1 session committed code without a handoff or doc updates;
+the handoff and this reconciliation were authored by a later same-day
+session and distinguish re-verified results from session-reported ones.
+
+**Added**
+- `crates/forge-doc` — document model (Document → PartStudio → Body +
+  one ordered Feature history per Studio; UUID-style IDs; `validate()`
+  invariants: ownership, orphan bodies, dangling references) and versioned
+  persistence per ADR-0004: JSON envelope (`format_version`, `app_version`,
+  `kernel.name`), `.fcad` extension, geometry derived from feature history,
+  migration registry, structured errors (`version_too_new`,
+  `version_unsupported`, `malformed`, `invalid_document`).
+- `crates/forge-features` — seed feature evaluation: `evaluate()` maps
+  every body to a kernel solid by re-evaluating the ordered history
+  (box/cylinder), `FeatureError` with feature context.
+- `crates/forge-kernel-truck` — cylinder primitive (analytic volume test),
+  positioned boxes, `translate`, deduplicated edge extraction for
+  CAD-style rendering.
+- `crates/forge-wasm` — `Engine` JS API: new/open/save document, Part
+  Studio CRUD, box/cylinder features, body delete, `body_mesh`,
+  `body_edges`, `body_volume`; structured errors as plain JS objects
+  `{kind, context, message}`.
+- `web/` application — React 19 + TypeScript strict + Vite 6 + Three.js
+  0.187: document new/open/save, Part Studio list, parts list, feature
+  tree, error banner; viewport with SolidWorks-like controls (middle =
+  orbit, Shift+middle = pan, Ctrl+middle = zoom, wheel = zoom), selection
+  highlight, edge rendering; File System Access API persistence with
+  download/upload fallback; `window.__forge` test hooks. Phase 0 demo
+  preserved at `web/phase0/`.
+- E2E suite `web/e2e/app.spec.ts` (7 tests: AC-1.1–1.5, AC-1.8, AC-1.7
+  baselines) on Playwright + chromium headless shell, run against the
+  production build via `vite preview` (ADR-0005; Node 20.18.1 at
+  `~/.local/node20`, system Node 18 untouched).
+- ADR-0004 (persistence format) and ADR-0005 (E2E framework), indexed.
+
+**Fixed (discovered during Phase 1)**
+- Viewport control binding order: modifier-specific bindings must precede
+  the bare-button fallback, or Shift/Ctrl+middle drags are swallowed by
+  plain orbit (`web/src/viewport/controls.ts`).
+- `serde_wasm_bindgen` structured errors must serialize with
+  `Serializer::json_compatible()` so they cross as plain JS objects, not
+  ES Maps (`crates/forge-wasm/src/lib.rs`).
+- Playwright mutations require a React commit/settle step (three rAF
+  frames) before dependent commands; all mutations now route through the
+  `fx` wrappers (`web/e2e/app.spec.ts`).
+
+**Measured (re-verified at the Phase 1 commit; SwiftShader software
+rendering unless noted)**
+- `cargo test --workspace`: 51 passed, 0 failed; fmt/clippy clean.
+- WASM: 1,430,099 B raw / 478,953 B gzipped (≤ 15 MB budget).
+- Baselines: startup 158.7 ms + first render 24.3 ms (≤ 3 s); save/load
+  round-trip 7 ms (≤ 1 s); orbit FPS on a 14,304-triangle scene 52.66
+  re-verified / 41.7 reported by the Phase 1 session (≥ 30 budget).
+
+**Changed**
+- `scripts/build-wasm.sh` emits bindings to `web/public/pkg`;
+  `.gitignore` extended for Node/Vite/Playwright artifacts.
+- KNOWN_LIMITATIONS: KL-004 resolved (format version scheme defined,
+  ADR-0004); persistence-format and E2E-framework open questions closed.
+
 ### 2026-12-07 — Phase 0: Technical Foundation COMPLETE
 
 **Added**

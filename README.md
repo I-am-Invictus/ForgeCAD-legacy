@@ -10,7 +10,7 @@ not mesh approximation.
 
 ## Status
 
-**Phase: Bootstrap complete. Phase 0 (Technical Foundation) not started.**
+**Phase 1 (Application Foundation) COMPLETE — next: Phase 2 (Parametric Sketching).**
 
 See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the live state.
 

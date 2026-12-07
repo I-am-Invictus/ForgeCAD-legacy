@@ -42,9 +42,12 @@ Detailed strategy behind `TESTING.md`. Read alongside the current phase doc.
   and returns expected measurements. Tooling finalized Phase 0/1.
 
 ### 2.6 Browser E2E
-- Framework decision recorded Phase 1 (Playwright planned).
-- E2E covers user workflows per phase acceptance criteria (walkthroughs at
-  minimum; automated E2E from Phase 2 where feasible).
+- Framework decided in Phase 1: **Playwright** on Node 20 + chromium
+  headless shell (ADR-0005); suite in `web/e2e/`, run against the
+  production build via `vite preview`.
+- E2E covers user workflows per phase acceptance criteria (Phase 1 landed
+  automated E2E for AC-1.1–1.5/1.8 + performance baselines; extend per
+  phase where feasible).
 
 ### 2.7 Performance
 - `cargo bench` (criterion) native benchmarks per subsystem.
