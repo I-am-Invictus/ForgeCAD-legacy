@@ -76,6 +76,23 @@ pub trait GeometryKernel {
     /// at the origin. Returns its handle.
     fn make_box(&mut self, size: Vector3) -> Result<SolidHandle, crate::KernelError>;
 
+    /// Creates an axis-aligned cylinder (mm). The base circle lies in the
+    /// XY plane centered at the origin; the axis is +Z; `height` extends
+    /// along +Z. Returns its handle.
+    fn make_cylinder(
+        &mut self,
+        radius: f64,
+        height: f64,
+    ) -> Result<SolidHandle, crate::KernelError>;
+
+    /// Returns a handle to `solid` translated by `vector` (mm). The
+    /// original solid is unaffected (the kernel registry is append-only).
+    fn translate(
+        &mut self,
+        solid: SolidHandle,
+        vector: Vector3,
+    ) -> Result<SolidHandle, crate::KernelError>;
+
     /// Extrudes a planar polygon (mm) along `direction` into a solid.
     ///
     /// `points` describes the closed polygon boundary in order (the closing
@@ -126,4 +143,18 @@ pub trait GeometryKernel {
     /// Number of edges of a solid (topology count; kernel-dependent
     /// sharing semantics — see ADR-0003 for the active kernel's behavior).
     fn edge_count(&self, solid: SolidHandle) -> Result<usize, crate::KernelError>;
+
+    /// Discretized edge segments of a solid for CAD display: a flat array
+    /// `[x1, y1, z1, x2, y2, z2, ...]` of segment endpoints (mm).
+    ///
+    /// `samples_per_edge` is the number of polyline segments used for each
+    /// curved edge (minimum 1; straight edges always produce exactly one
+    /// segment). Duplicate segments are removed — the active kernel may
+    /// not share edges between faces (ADR-0003), so raw edge iteration
+    /// would repeat them.
+    fn edge_segments(
+        &self,
+        solid: SolidHandle,
+        samples_per_edge: usize,
+    ) -> Result<Vec<f64>, crate::KernelError>;
 }

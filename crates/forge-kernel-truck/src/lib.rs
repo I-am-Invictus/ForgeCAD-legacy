@@ -39,7 +39,10 @@
 use forge_kernel::{GeometryKernel, KernelError, Mesh, Point3, SolidHandle, Vector3};
 use truck_meshalgo::prelude::*;
 use truck_modeling::builder;
-use truck_modeling::{Point3 as TruckPoint3, Solid, Vector3 as TruckVector3, Wire};
+use truck_modeling::{
+    BoundedCurve, Curve, ParametricCurve, Point3 as TruckPoint3, Solid, Vector3 as TruckVector3,
+    Wire,
+};
 
 /// Fuzzy tolerance (mm) passed to truck boolean operations.
 /// Recorded per `GEOMETRY_KERNEL.md` §4; see ADR-0003.
@@ -207,6 +210,51 @@ impl GeometryKernel for TruckKernel {
         Ok(self.push(solid))
     }
 
+    fn make_cylinder(&mut self, radius: f64, height: f64) -> Result<SolidHandle, KernelError> {
+        if !radius.is_finite() || radius <= 0.0 {
+            return Err(KernelError::invalid_input(format!(
+                "make_cylinder: radius must be positive and finite, got {radius}"
+            )));
+        }
+        if !height.is_finite() || height <= 0.0 {
+            return Err(KernelError::invalid_input(format!(
+                "make_cylinder: height must be positive and finite, got {height}"
+            )));
+        }
+        // Full circle = two semicircular arcs. truck represents circles
+        // as exact rational NURBS curves (circle_arc_by_three_points), so
+        // this is a genuine kernel circle, not a polygonal approximation.
+        // Shared Vertex instances keep the wire continuous (NotClosedWire).
+        let v0 = builder::vertex(TruckPoint3::new(radius, 0.0, 0.0));
+        let v1 = builder::vertex(TruckPoint3::new(-radius, 0.0, 0.0));
+        let arc_top = builder::circle_arc(&v0, &v1, TruckPoint3::new(0.0, radius, 0.0));
+        let arc_bottom = builder::circle_arc(&v1, &v0, TruckPoint3::new(0.0, -radius, 0.0));
+        let wire: Wire = vec![arc_top, arc_bottom].into_iter().collect();
+        let face = builder::try_attach_plane(std::slice::from_ref(&wire)).map_err(|e| {
+            KernelError::operation_failed(format!(
+                "make_cylinder: cannot attach planar face: {e:?}"
+            ))
+        })?;
+        let solid = builder::tsweep(&face, TruckVector3::new(0.0, 0.0, height));
+        Ok(self.push(solid))
+    }
+
+    fn translate(
+        &mut self,
+        solid: SolidHandle,
+        vector: Vector3,
+    ) -> Result<SolidHandle, KernelError> {
+        if !vector.x.is_finite() || !vector.y.is_finite() || !vector.z.is_finite() {
+            return Err(KernelError::invalid_input(format!(
+                "translate: vector must be finite, got ({}, {}, {})",
+                vector.x, vector.y, vector.z
+            )));
+        }
+        let s = self.get(solid, "translate")?.clone();
+        let moved = builder::translated(&s, TruckVector3::new(vector.x, vector.y, vector.z));
+        Ok(self.push(moved))
+    }
+
     fn union(&mut self, a: SolidHandle, b: SolidHandle) -> Result<SolidHandle, KernelError> {
         self.boolean("union", a, b, |x, y| {
             truck_shapeops::or(x, y, BOOLEAN_TOLERANCE)
@@ -269,6 +317,80 @@ impl GeometryKernel for TruckKernel {
     fn edge_count(&self, solid: SolidHandle) -> Result<usize, KernelError> {
         Ok(self.get(solid, "edge_count")?.edge_iter().count())
     }
+
+    fn edge_segments(
+        &self,
+        solid: SolidHandle,
+        samples_per_edge: usize,
+    ) -> Result<Vec<f64>, KernelError> {
+        if samples_per_edge == 0 {
+            return Err(KernelError::invalid_input(
+                "edge_segments: samples_per_edge must be at least 1".to_string(),
+            ));
+        }
+        let s = self.get(solid, "edge_segments")?.clone();
+        // Curve sampling could in principle panic on unexpected topology;
+        // catch at the boundary like the Boolean ops so a panic can never
+        // cross the WASM boundary (AGENTS.md §4).
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            collect_edge_segments(&s, samples_per_edge)
+        }));
+        result.map_err(|_| {
+            KernelError::operation_failed(
+                "edge_segments: kernel panic while sampling edges".to_string(),
+            )
+        })
+    }
+}
+
+/// Quantization grid (per mm) used to collapse duplicate edge segments:
+/// truck does not share edges between faces (ADR-0003), so the same
+/// geometric edge can appear once per adjacent face.
+const EDGE_DEDUPE_QUANT: f64 = 1.0e6; // 1e-6 mm grid
+
+/// Discretizes every edge of `solid` into polyline segments, deduplicating
+/// segments whose quantized endpoints match. Straight edges emit exactly
+/// one segment; curved edges emit `samples_per_edge` segments.
+fn collect_edge_segments(solid: &Solid, samples_per_edge: usize) -> Vec<f64> {
+    let mut seen: std::collections::HashSet<[i64; 6]> = std::collections::HashSet::new();
+    let mut out: Vec<f64> = Vec::new();
+    for edge in solid.edge_iter() {
+        let curve = edge.oriented_curve();
+        let is_line = matches!(curve, Curve::Line(_));
+        let n = if is_line { 1 } else { samples_per_edge };
+        let (t0, t1) = curve.range_tuple();
+        let mut prev: Option<TruckPoint3> = None;
+        for i in 0..=n {
+            let t = t0 + (t1 - t0) * (i as f64 / n as f64);
+            let p = curve.subs(t);
+            if let Some(q) = prev {
+                let key = segment_key(q, p);
+                if seen.insert(key) {
+                    out.extend_from_slice(&[q.x, q.y, q.z, p.x, p.y, p.z]);
+                }
+            }
+            prev = Some(p);
+        }
+    }
+    out
+}
+
+/// Order-independent quantized key for a segment (endpoints sorted so a
+/// segment and its reverse collapse to the same key).
+fn segment_key(a: TruckPoint3, b: TruckPoint3) -> [i64; 6] {
+    let q = |p: TruckPoint3| {
+        [
+            (p.x * EDGE_DEDUPE_QUANT).round() as i64,
+            (p.y * EDGE_DEDUPE_QUANT).round() as i64,
+            (p.z * EDGE_DEDUPE_QUANT).round() as i64,
+        ]
+    };
+    let (ka, kb) = (q(a), q(b));
+    if ka <= kb {
+        [ka[0], ka[1], ka[2], kb[0], kb[1], kb[2]]
+    } else {
+        [kb[0], kb[1], kb[2], ka[0], ka[1], ka[2]]
+    }
 }
 
 #[cfg(test)]
@@ -328,5 +450,144 @@ mod tests {
             .unwrap();
         let err = k.union(a, b).unwrap_err();
         assert_eq!(err.kind, KernelErrorKind::OperationFailed);
+    }
+
+    /// A kernel cylinder of radius r and height h must have volume πr²h
+    /// (tessellation-derived; exact for the planar caps, convergent for
+    /// the NURBS side — tolerance reflects the 0.01 mm default
+    /// deflection, ADR-0003 measurement policy).
+    #[test]
+    fn cylinder_volume_is_analytic() {
+        let mut k = TruckKernel::new();
+        let r = 5.0;
+        let h = 12.0;
+        let c = k.make_cylinder(r, h).unwrap();
+        let volume = k.volume(c).unwrap();
+        let analytic = std::f64::consts::PI * r * r * h;
+        // Side-surface tessellation at 0.01 mm deflection underestimates
+        // slightly; 0.5% is a generous bound for r=5, h=12.
+        assert!(
+            (volume - analytic).abs() / analytic < 5e-3,
+            "cylinder volume {volume} deviates from analytic {analytic}"
+        );
+        // Area: 2 caps + side. Side area converges from below as well.
+        let area = k.area(c).unwrap();
+        let analytic_area = 2.0 * std::f64::consts::PI * r * r + 2.0 * std::f64::consts::PI * r * h;
+        assert!(
+            (area - analytic_area).abs() / analytic_area < 5e-3,
+            "cylinder area {area} deviates from analytic {analytic_area}"
+        );
+        // Topology: the circle is two NURBS arcs, so the sweep produces
+        // two side halves + two caps = 4 faces.
+        assert_eq!(k.face_count(c).unwrap(), 4);
+        assert!(k.edge_count(c).unwrap() >= 4);
+    }
+
+    #[test]
+    fn cylinder_rejects_bad_parameters() {
+        let mut k = TruckKernel::new();
+        assert_eq!(
+            k.make_cylinder(0.0, 1.0).unwrap_err().kind,
+            KernelErrorKind::InvalidInput
+        );
+        assert_eq!(
+            k.make_cylinder(-1.0, 1.0).unwrap_err().kind,
+            KernelErrorKind::InvalidInput
+        );
+        assert_eq!(
+            k.make_cylinder(1.0, f64::NAN).unwrap_err().kind,
+            KernelErrorKind::InvalidInput
+        );
+        assert_eq!(
+            k.make_cylinder(1.0, 0.0).unwrap_err().kind,
+            KernelErrorKind::InvalidInput
+        );
+    }
+
+    /// translate must move the solid (volume/area preserved, position
+    /// changed) and leave the original handle untouched.
+    #[test]
+    fn translate_preserves_shape_and_original() {
+        let mut k = TruckKernel::new();
+        let b = k.make_box(Vector3::new(2.0, 3.0, 4.0)).unwrap();
+        let moved = k.translate(b, Vector3::new(10.0, 20.0, 30.0)).unwrap();
+        assert_ne!(moved, b);
+        let v_orig = k.volume(b).unwrap();
+        let v_moved = k.volume(moved).unwrap();
+        assert!((v_orig - 24.0).abs() < 1e-6);
+        assert!((v_moved - 24.0).abs() < 1e-6);
+        // Edge segments of the translated box must sit at the new position.
+        let segs = k.edge_segments(moved, 1).unwrap();
+        let min_x = segs
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .flat_map(|s| [s[0], s[3]])
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            (min_x - 10.0).abs() < 1e-6,
+            "translated box min x should be 10, got {min_x}"
+        );
+        // The original box still starts at the origin.
+        let segs_orig = k.edge_segments(b, 1).unwrap();
+        let min_x_orig = segs_orig
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .flat_map(|s| [s[0], s[3]])
+            .fold(f64::INFINITY, f64::min);
+        assert!(min_x_orig.abs() < 1e-6);
+    }
+
+    #[test]
+    fn translate_rejects_non_finite_vector() {
+        let mut k = TruckKernel::new();
+        let b = k.make_box(Vector3::new(1.0, 1.0, 1.0)).unwrap();
+        let err = k
+            .translate(b, Vector3::new(f64::NAN, 0.0, 0.0))
+            .unwrap_err();
+        assert_eq!(err.kind, KernelErrorKind::InvalidInput);
+    }
+
+    /// A box must yield exactly 12 deduplicated edge segments (truck
+    /// reports 24 unshared per-face edges; the facade dedupes, ADR-0003).
+    #[test]
+    fn box_edge_segments_are_deduplicated() {
+        let mut k = TruckKernel::new();
+        let b = k.make_box(Vector3::new(2.0, 3.0, 4.0)).unwrap();
+        let segs = k.edge_segments(b, 8).unwrap();
+        assert_eq!(segs.len() / 6, 12, "box must have 12 unique edges");
+        // Every segment endpoint must be a box corner coordinate.
+        for s in segs.as_chunks::<6>().0 {
+            for c in [s[0], s[1], s[2], s[3], s[4], s[5]] {
+                let ok = [0.0, 2.0, 3.0, 4.0].iter().any(|v| (c - v).abs() < 1e-9);
+                assert!(ok, "segment endpoint {c} is not a box coordinate");
+            }
+        }
+    }
+
+    /// Cylinder curved edges are discretized into the requested number of
+    /// segments; straight edges stay single segments.
+    #[test]
+    fn cylinder_edge_segments_respect_samples() {
+        let mut k = TruckKernel::new();
+        let c = k.make_cylinder(5.0, 10.0).unwrap();
+        let samples = 16;
+        let segs = k.edge_segments(c, samples).unwrap();
+        // Topology: each cap circle is 2 arcs (4 arc edges total after
+        // dedup of cap/side duplicates) + 2 vertical seam lines.
+        // Each curved edge contributes `samples` segments.
+        assert_eq!(segs.len() % 6, 0);
+        let n = segs.len() / 6;
+        assert!(
+            n >= 4 * samples,
+            "expected >= {} curved segments, got {n}",
+            4 * samples
+        );
+        assert!(n <= 4 * samples + 4, "unexpected segment count {n}");
+        assert_eq!(
+            k.edge_segments(c, 0).unwrap_err().kind,
+            KernelErrorKind::InvalidInput
+        );
     }
 }

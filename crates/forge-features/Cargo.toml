@@ -1,0 +1,13 @@
+[package]
+name = "forge-features"
+version = "0.1.0"
+edition = "2021"
+description = "ForgeCAD feature evaluation: seed primitives and the ordered history runner"
+
+[dependencies]
+forge-doc = { path = "../forge-doc" }
+forge-kernel = { path = "../forge-kernel" }
+thiserror = "2"
+
+[dev-dependencies]
+forge-kernel-truck = { path = "../forge-kernel-truck" }

@@ -2,4 +2,11 @@
 /target
 
 # Generated wasm-bindgen bindings (regenerate with scripts/build-wasm.sh)
-/web/pkg
+/web/public/pkg
+
+# Node / Vite
+/web/node_modules
+/web/dist
+/web/test-results
+/web/playwright-report
+/web/blob-report
