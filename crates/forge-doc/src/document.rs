@@ -14,6 +14,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use forge_sketch::Sketch;
+
 use crate::body::Body;
 use crate::error::DocError;
 use crate::feature::{BoxParameters, CylinderParameters, Feature, FeatureKind};
@@ -167,6 +169,24 @@ impl PartStudio {
         Ok((feature_id, body_id))
     }
 
+    /// Appends a sketch feature (auto-named `Sketch n`). Unlike the seed
+    /// primitives, a sketch produces **no solid body**: it stores 2D
+    /// constraint geometry (solved in place by `forge-sketch`) consumed by
+    /// downstream features (extrude/cut in Phase 3+). Its `outputs` stay
+    /// empty, which [`PartStudio::validate`] permits for sketch features
+    /// only.
+    ///
+    /// The sketch is expected to be structurally valid (it is built through
+    /// the validated `forge-sketch` API); [`PartStudio::validate`] re-checks
+    /// it defensively on every document validation.
+    pub fn add_sketch_feature(&mut self, sketch: Sketch) -> FeatureId {
+        let name = self.next_feature_name("Sketch");
+        let feature = Feature::new(name, FeatureKind::Sketch(sketch));
+        let feature_id = feature.id;
+        self.features.push(feature);
+        feature_id
+    }
+
     /// Removes a feature and every body it created. Unrelated bodies and
     /// features are untouched. Errors if the ID is unknown.
     pub fn remove_feature(&mut self, feature_id: FeatureId) -> Result<(), DocError> {
@@ -230,7 +250,10 @@ impl PartStudio {
                 )));
             }
             feature.validate_parameters()?;
-            if feature.outputs.is_empty() {
+            // Every feature must produce at least one body — except a sketch,
+            // which is 2D constraint geometry consumed by downstream features
+            // (Phase 3+) and legitimately has no solid outputs.
+            if feature.outputs.is_empty() && !matches!(feature.kind, FeatureKind::Sketch(_)) {
                 return Err(DocError::invalid_document(format!(
                     "feature {} creates no bodies",
                     feature.id
@@ -414,6 +437,71 @@ mod tests {
         orphan.id = body;
         orphan.created_by = FeatureId::new();
         studio.bodies = vec![orphan];
+        assert!(studio.validate().is_err());
+    }
+
+    #[test]
+    fn sketch_feature_is_added_without_bodies() {
+        let mut studio = PartStudio::new("Part Studio 1");
+        let fid = studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        assert_eq!(studio.features.len(), 1);
+        assert_eq!(studio.features[0].name, "Sketch 1");
+        assert_eq!(studio.features[0].id, fid);
+        assert!(matches!(studio.features[0].kind, FeatureKind::Sketch(_)));
+        // A sketch produces no solid body.
+        assert!(studio.features[0].outputs.is_empty());
+        assert!(studio.bodies.is_empty());
+        assert!(studio.validate().is_ok());
+    }
+
+    #[test]
+    fn sketch_feature_auto_names_sequentially_and_independently() {
+        let mut studio = PartStudio::new("Part Studio 1");
+        studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        studio.add_box_feature(sample_params()).unwrap();
+        studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        assert_eq!(studio.features[0].name, "Sketch 1");
+        assert_eq!(studio.features[1].name, "Sketch 2");
+        assert_eq!(studio.features[2].name, "Box 1");
+        assert_eq!(studio.features[3].name, "Sketch 3");
+        assert!(studio.validate().is_ok());
+    }
+
+    #[test]
+    fn sketch_feature_mixed_with_bodies_validates() {
+        let mut studio = PartStudio::new("Part Studio 1");
+        studio.add_box_feature(sample_params()).unwrap();
+        studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        assert_eq!(studio.features.len(), 2);
+        assert_eq!(studio.bodies.len(), 1); // only the box creates a body
+        assert!(studio.validate().is_ok());
+    }
+
+    #[test]
+    fn remove_sketch_feature_leaves_bodies_untouched() {
+        let mut studio = PartStudio::new("Part Studio 1");
+        let (_, body) = studio.add_box_feature(sample_params()).unwrap();
+        let fid = studio.add_sketch_feature(Sketch::new(forge_sketch::SketchPlane::Top));
+        studio.remove_feature(fid).unwrap();
+        assert_eq!(studio.features.len(), 1);
+        assert_eq!(studio.bodies.len(), 1);
+        assert_eq!(studio.bodies[0].id, body);
+        assert!(studio.validate().is_ok());
+    }
+
+    #[test]
+    fn corrupt_sketch_feature_fails_validation() {
+        let mut studio = PartStudio::new("Part Studio 1");
+        let mut sketch = Sketch::new(forge_sketch::SketchPlane::Top);
+        // Bypass the validated API: insert a constraint referencing a
+        // non-existent entity (simulating a corrupted persisted sketch).
+        sketch.constraints.push(forge_sketch::Constraint::new(
+            forge_sketch::ConstraintKind::Horizontal {
+                line: forge_sketch::EntityId::new(),
+            },
+        ));
+        studio.add_sketch_feature(sketch);
         assert!(studio.validate().is_err());
     }
 }

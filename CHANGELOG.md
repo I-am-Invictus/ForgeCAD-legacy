@@ -5,6 +5,42 @@ Format loosely follows Keep a Changelog. Newest first.
 
 ## [Unreleased]
 
+### 2026-12-07 — Phase 2: Parametric Sketching (IN PROGRESS — Rust side complete)
+
+Commit: *(uncommitted — work in progress on top of `401a7c3`)*. The Rust
+side of Phase 2 is complete and green (116 workspace tests, fmt/clippy
+clean); the WASM API, sketch UI, E2E, performance measurement, and phase
+docs remain. Evidence: `sessions/SESSION_2026-12-07_PHASE-2.md`.
+
+**Added**
+- `crates/forge-sketch` — the 2D sketch engine (new workspace crate):
+  entities (Point, Line, Circle, Arc + construction flag), 19 constraint
+  kinds (12 geometric + 7 dimensional), an in-house Levenberg–Marquardt
+  solver with rank-based DOF/redundancy reporting and conflict-only
+  `OverConstrained` semantics (ADR-0006), `SketchPlane` (Top/Front/Right),
+  structural validation, and serde persistence. 57 tests (26 unit + 20
+  golden + 4 property + 7 serialization).
+- `forge-doc`: `FeatureKind::Sketch(Sketch)` (additive; `Copy` dropped from
+  the `FeatureKind` derive), `Document::add_sketch_feature`, the body-output
+  invariant relaxed for sketches, and structural validation on feature add.
+  +6 tests (document model + persistence round-trip).
+- `forge-features`: sketch features evaluate to **no solid** (never
+  fabricated). +2 tests.
+- ADR-0006 (sketch solver approach), indexed.
+
+**Fixed (discovered during Phase 2)**
+- `Solver::resolve` evaluated point references against the *stored* entity
+  kind instead of the current parameters, so finite differences vanished and
+  the Jacobian was all zeros (wrong rank/DOF). Now reconstructs the current
+  kind from parameters before resolving.
+- The max-residual fold compared `|acc|` against the *signed* residual,
+  dropping negative residuals so `max_residual` stayed 0 and the solver
+  "converged" instantly on unsolved systems. Now folds on `|residual|`.
+
+**Known limitations added**
+- KL-008: documents containing sketch features cannot be read by pre-Phase-2
+  builds (forward incompatibility); `format_version` stays 1.
+
 ### 2026-12-07 — Phase 1: Application Foundation COMPLETE
 
 Commit: `d078d42c2f3a40083a535a96de3d61f89892ca74`. All 8 acceptance

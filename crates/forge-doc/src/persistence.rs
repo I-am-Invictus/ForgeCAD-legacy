@@ -256,4 +256,74 @@ mod tests {
         let file: DocumentFile = serde_json::from_value(migrated).unwrap();
         assert_eq!(file.document.name, "Round Trip");
     }
+
+    #[test]
+    fn sketch_feature_round_trips_through_persistence() {
+        use forge_sketch::{
+            Constraint, ConstraintKind, CurvePoint, Entity, EntityKind, PointRef, Sketch,
+            SketchPlane, SolverState,
+        };
+        let mut doc = Document::new("Sketch Round Trip");
+        let studio = doc.add_part_studio("Part Studio 1");
+
+        // A grounded point + a circle driven to radius 7 by a dimension.
+        let mut sketch = Sketch::new(SketchPlane::Top);
+        let o = Entity::new(EntityKind::Point { x: 0.0, y: 0.0 }, false);
+        let c = Entity::new(
+            EntityKind::Circle {
+                cx: 0.0,
+                cy: 0.0,
+                r: 1.0,
+            },
+            false,
+        );
+        let (oid, cid) = (o.id, c.id);
+        sketch.add_entity(o).unwrap();
+        sketch.add_entity(c).unwrap();
+        sketch
+            .add_constraint(Constraint::new(ConstraintKind::Fixed { entity: oid }))
+            .unwrap();
+        sketch
+            .add_constraint(Constraint::new(ConstraintKind::Coincident {
+                a: PointRef::new(cid, CurvePoint::Center),
+                b: PointRef::new(oid, CurvePoint::Start),
+            }))
+            .unwrap();
+        sketch
+            .add_constraint(Constraint::new(ConstraintKind::Radius {
+                entity: cid,
+                value: 7.0,
+            }))
+            .unwrap();
+        assert_eq!(sketch.solve().unwrap().state, SolverState::Solved);
+
+        let ps = doc.part_studio_mut(studio).unwrap();
+        ps.add_sketch_feature(sketch);
+        ps.add_box_feature(BoxParameters {
+            size: [1.0, 2.0, 3.0],
+            position: [0.0; 3],
+        })
+        .unwrap();
+
+        let loaded = load(&save(&doc, "0.1.0", "truck").unwrap()).unwrap();
+        assert_eq!(
+            doc, loaded,
+            "a document with a sketch feature must round-trip exactly"
+        );
+
+        // The *solved* geometry (radius 7, not the initial 1) persisted —
+        // geometry is derived, but the solved values are what get stored.
+        let crate::feature::FeatureKind::Sketch(ls) = &loaded.part_studios[0].features[0].kind
+        else {
+            panic!("expected a sketch feature first");
+        };
+        let r = ls.entities.iter().find_map(|e| match e.kind {
+            EntityKind::Circle { r, .. } => Some(r),
+            _ => None,
+        });
+        assert!(
+            (r.unwrap() - 7.0).abs() < 1e-9,
+            "solved radius must persist, got {r:?}"
+        );
+    }
 }

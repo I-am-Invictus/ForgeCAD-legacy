@@ -9,15 +9,15 @@
 
 | Field | Value |
 |---|---|
-| Phase | 1 |
-| Status | COMPLETE |
-| Phase status | COMPLETE (all 8 acceptance criteria PASS, 2026-12-07) |
-| Phase commit | `d078d42c2f3a40083a535a96de3d61f89892ca74` |
-| Application code | Rust workspace (6 crates) + React/TS web app + WASM bridge + Playwright E2E |
+| Phase | 2 |
+| Status | IN PROGRESS |
+| Phase status | Phase 2 in progress — **Rust side complete** (`forge-sketch` engine + `forge-doc`/`forge-features` integration; 116 workspace tests green, fmt/clippy clean). Remaining: WASM API, sketch UI, E2E, perf, phase docs |
+| Phase commit | *(uncommitted — Phase 2 work in progress on top of `401a7c3`)* |
+| Application code | Rust workspace (7 crates) + React/TS web app + WASM bridge + Playwright E2E |
 | Blockers | None |
-| Next Phase | 2 |
-| Next Action | **Begin a fresh session and execute Phase 2** (Parametric Sketching) |
-| Latest handoff | `sessions/SESSION_2026-12-07_PHASE-1.md` |
+| Next Phase | 2 (continuing) |
+| Next Action | **Continue Phase 2**: wire `forge-sketch` into `forge-wasm` (sketch commands), then the sketch UI, E2E, perf, docs. See the Phase 2 handoff for exact steps |
+| Latest handoff | `sessions/SESSION_2026-12-07_PHASE-2.md` |
 
 > Note: the Phase 1 handoff was authored by a documentation reconciliation
 > session later the same day — the Phase 1 session committed the code but
@@ -48,7 +48,7 @@
 | — | Bootstrap (documentation foundation) | COMPLETE | 2026-12-07 |
 | 0 | Technical Foundation | COMPLETE | 2026-12-07 |
 | 1 | Application Foundation | COMPLETE | 2026-12-07 |
-| 2 | Parametric Sketching | NOT STARTED | — |
+| 2 | Parametric Sketching | IN PROGRESS | — |
 | 3 | Core Feature Modeling | NOT STARTED | — |
 | 4 | Multi-Body Modeling | NOT STARTED | — |
 | 5 | Advanced Features | NOT STARTED | — |
@@ -56,16 +56,19 @@
 | 7 | Professional Interface | NOT STARTED | — |
 | 8 | Engineering and Release | NOT STARTED | — |
 
-## Immediate Next Actions (for the Phase 2 session)
+## Immediate Next Actions (continuing Phase 2)
 
-1. Read `docs/phases/PHASE_2.md` and the Phase 1 handoff
-   (`sessions/SESSION_2026-12-07_PHASE-1.md`).
-2. Execute Phase 2 exactly as specified (`forge-sketch`: entities,
-   constraints, solver with DOF reporting, sketch UI). Reference planes
-   already exist in `forge-doc`.
-3. Follow the Phase Completion Protocol in
-   `docs/development/SESSION_PROTOCOL.md`, then stop.
+The Rust side of Phase 2 is complete and green (see the Phase 2 handoff).
+Remaining, in order:
+
+1. Read `docs/phases/PHASE_2.md` (AC-2.1…AC-2.7) and the Phase 2 handoff
+   (`sessions/SESSION_2026-12-07_PHASE-2.md`) — it has exact continuation steps.
+2. Wire `forge-sketch` into `crates/forge-wasm` (sketch commands returning
+   `{document, solve}` JSON), then build the sketch UI in `web/` (mode,
+   tools, constraints, dimensions, DOF/state display, drag re-solve, snap).
+3. E2E (Playwright), performance measurement (< 16 ms / ≤ 50 entities),
+   phase docs, then follow the Phase Completion Protocol and stop.
 
 ---
 
-*Last updated: 2026-12-07 (Phase 1 documentation reconciliation).*
+*Last updated: 2026-12-07 (Phase 2 in progress — Rust side complete).*

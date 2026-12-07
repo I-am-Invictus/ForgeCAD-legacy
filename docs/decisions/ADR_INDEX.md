@@ -10,6 +10,7 @@ immutable once accepted (supersede with a new ADR instead of editing).
 | [ADR-0003](ADR-0003-geometry-kernel-truck.md) | Geometry kernel: truck for Phases 0–4, re-evaluation gate before Phase 5 | Accepted | 2026-12-07 |
 | [ADR-0004](ADR-0004-document-persistence-format.md) | Document persistence: versioned JSON envelope, `.fcad`, geometry derived from feature history | Accepted | 2026-12-07 |
 | [ADR-0005](ADR-0005-e2e-playwright-node20.md) | E2E framework: Playwright on Node 20 (chromium headless shell), geckodriver fallback | Accepted | 2026-12-07 |
+| [ADR-0006](ADR-0006-sketch-solver-approach.md) | Sketch solver: in-house Levenberg–Marquardt, rank-based DOF, conflict-only `OverConstrained` | Accepted | 2026-12-07 |
 
 ## Conventions
 

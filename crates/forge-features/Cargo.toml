@@ -11,3 +11,4 @@ thiserror = "2"
 
 [dev-dependencies]
 forge-kernel-truck = { path = "../forge-kernel-truck" }
+forge-sketch = { path = "../forge-sketch" }

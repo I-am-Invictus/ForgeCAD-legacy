@@ -273,6 +273,7 @@ dependencies = [
 name = "forge-doc"
 version = "0.1.0"
 dependencies = [
+ "forge-sketch",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -286,6 +287,7 @@ dependencies = [
  "forge-doc",
  "forge-kernel",
  "forge-kernel-truck",
+ "forge-sketch",
  "thiserror 2.0.21",
 ]
 
@@ -302,6 +304,16 @@ dependencies = [
  "truck-modeling",
  "truck-polymesh",
  "truck-shapeops",
+]
+
+[[package]]
+name = "forge-sketch"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]

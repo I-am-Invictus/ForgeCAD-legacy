@@ -7,4 +7,5 @@ members = [
     "crates/forge-wasm",
     "crates/forge-doc",
     "crates/forge-features",
+    "crates/forge-sketch",
 ]

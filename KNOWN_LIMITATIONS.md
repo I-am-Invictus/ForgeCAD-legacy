@@ -27,13 +27,14 @@ entry.
 | KL-005 | truck Booleans reject degenerate placements: coplanar overlapping faces return `None`; coincident/identical solids panic inside truck-topology (`NotSimpleWire`). The adapter converts both to structured `KernelError::OperationFailed` (regression-tested), but the operations do not succeed | Phase 1–4 | Feature code must avoid coplanar/coincident Boolean operands, or surface the error to the user. Revisit at the Phase 5 kernel gate |
 | KL-006 | truck feature gaps: no fillet/chamfer/shell/draft; no mass properties (volume/area are tessellation-boundary integrations — exact for planar faces, approximate for curved); edges not shared across faces (box = 24 edges); tessellation has linear deflection only | Phase 5+ | Drives the mandatory kernel re-evaluation gate before Phase 5 (ADR-0003). Feature code must not assume face-shared edges |
 | KL-007 | cadrum/OCCT cannot be built to `wasm32-unknown-unknown` on this arm64 host (four verified failure chains in ADR-0003); the OCCT fallback therefore needs an x86 host, atomics-enabled wasi-sdk libc++, or an Emscripten path | Phase 5 gate | If the gate switches to OCCT, solving this is task zero |
+| KL-008 | Documents containing `FeatureKind::Sketch` cannot be read by pre-Phase-2 builds (the serde enum variant is unknown to old readers). `format_version` stays 1 (additive variant, no migration registered). | Phase 2 | Forward incompatibility only; opening a sketch document in an old build fails with a structured error. Note in the Phase 2 release notes. |
 
 ## 3. Known Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
 | ~~OCCT-in-WASM size/complexity~~ | ~~Slow loads, large binary~~ | **Resolved 2026-12-07:** OCCT not taken (no WASM path on this host); truck measured at 260,825 B gzipped browser-facing (ADR-0003). OCCT remains the Phase 5 gate fallback |
-| Sketch solver robustness (Phase 2) | Under-constrained/contradictory systems | DOF reporting + explicit solver failure states, never silent wrong geometry |
+| ~~Sketch solver robustness (Phase 2)~~ | ~~Under-constrained/contradictory systems~~ | **Addressed 2026-12-07 (Phase 2):** rank-based DOF + redundancy reporting + conflict-only `OverConstrained` (ADR-0006); 57 forge-sketch tests incl. property tests for NaN-freedom, determinism, and contradiction detection. Redundant-but-consistent systems solve; contradictory ones fail structurally |
 | Kernel edge-case failures (Phase 5+) | Crashes on fillet/chamfer of complex topology | Error propagation rules + regression corpus from day one |
 
 ## 4. Unresolved Questions (tracked, not blocking yet)

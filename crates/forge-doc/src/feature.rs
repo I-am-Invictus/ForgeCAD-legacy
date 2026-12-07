@@ -14,6 +14,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use forge_sketch::Sketch;
+
 use crate::error::DocError;
 use crate::id::{BodyId, FeatureId};
 
@@ -51,21 +53,36 @@ impl Feature {
         match &self.kind {
             FeatureKind::Box(p) => p.validate(),
             FeatureKind::Cylinder(p) => p.validate(),
+            FeatureKind::Sketch(s) => s.validate_structural().map_err(|e| {
+                DocError::invalid_document(format!(
+                    "feature {} has an invalid sketch: {e}",
+                    self.id
+                ))
+            }),
         }
     }
 }
 
 /// The operation kind of a feature, with its parameters.
 ///
-/// Phase 1 seed primitives only. Sketch/extrude/cut/revolve variants are
-/// added in Phases 2–3; the enum is the extension point (additive changes
-/// keep `format_version` 1 loadable until a migration boundary is reached).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Phase 1 seed primitives plus the Phase 2 sketch. Extrude/cut/revolve
+/// variants are added in Phase 3; the enum is the extension point (additive
+/// changes keep `format_version` 1 loadable until a migration boundary is
+/// reached).
+///
+/// Not `Copy`: [`FeatureKind::Sketch`] owns a `Vec`-bearing [`Sketch`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum FeatureKind {
     /// Axis-aligned box primitive.
     Box(BoxParameters),
     /// Cylinder primitive (axis +Z, base circle centered at `position`).
     Cylinder(CylinderParameters),
+    /// A parametric 2D sketch: entities + constraints + solved geometry.
+    ///
+    /// A sketch is a history entry that produces **no solid body**; its
+    /// solved 2D geometry is consumed by downstream features (extrude/cut in
+    /// Phase 3+). It carries no `outputs` (see `PartStudio::validate`).
+    Sketch(Sketch),
 }
 
 /// Parameters of the box seed feature (mm).

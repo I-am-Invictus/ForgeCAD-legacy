@@ -100,7 +100,12 @@ pub fn evaluate(
     let mut bodies = Vec::new();
     for studio in &document.part_studios {
         for feature in &studio.features {
-            let handle = build_feature(kernel, feature)?;
+            // A sketch feature yields no solid (`None`); it contributes no
+            // bodies and is skipped (its 2D geometry is consumed by Phase 3+
+            // features, not evaluated into a solid here).
+            let Some(handle) = build_feature(kernel, feature)? else {
+                continue;
+            };
             for &body_id in &feature.outputs {
                 bodies.push(BodyGeometry { body_id, handle });
             }
@@ -109,12 +114,13 @@ pub fn evaluate(
     Ok(Evaluation { bodies })
 }
 
-/// Builds the solid for one feature. Seed features create exactly one
-/// body; the handle is returned for each of the feature's outputs.
+/// Builds the solid for one feature, if it produces one. Seed features
+/// create exactly one body (`Some(handle)`); a sketch produces no solid
+/// (`None`) — it is 2D constraint geometry consumed by downstream features.
 fn build_feature(
     kernel: &mut dyn GeometryKernel,
     feature: &Feature,
-) -> Result<SolidHandle, FeatureError> {
+) -> Result<Option<SolidHandle>, FeatureError> {
     let fail = |source: KernelError| FeatureError::Evaluation {
         feature_id: feature.id,
         name: feature.name.clone(),
@@ -123,14 +129,28 @@ fn build_feature(
     match &feature.kind {
         FeatureKind::Box(params) => {
             let handle = kernel.make_box(to_vector(params.size)).map_err(fail)?;
-            Ok(apply_position(kernel, handle, params.position, feature)?)
+            Ok(Some(apply_position(
+                kernel,
+                handle,
+                params.position,
+                feature,
+            )?))
         }
         FeatureKind::Cylinder(params) => {
             let handle = kernel
                 .make_cylinder(params.radius, params.height)
                 .map_err(fail)?;
-            Ok(apply_position(kernel, handle, params.position, feature)?)
+            Ok(Some(apply_position(
+                kernel,
+                handle,
+                params.position,
+                feature,
+            )?))
         }
+        // A sketch holds solved 2D constraint geometry, not a solid; it
+        // contributes no body to the evaluation (Phase 3+ features consume
+        // it). No kernel call is made — never fabricate geometry.
+        FeatureKind::Sketch(_) => Ok(None),
     }
 }
 
@@ -246,5 +266,39 @@ mod tests {
         let err = evaluate(&mut kernel, &doc).unwrap_err();
         assert!(matches!(err, FeatureError::Document { .. }));
         assert_eq!(err.feature_id(), None);
+    }
+
+    #[test]
+    fn sketch_feature_produces_no_bodies() {
+        use forge_sketch::{Sketch, SketchPlane};
+        let mut doc = Document::new("Sketch Eval");
+        let studio = doc.add_part_studio("Part Studio 1");
+        let ps = doc.part_studio_mut(studio).unwrap();
+        // A box (creates one body) plus a sketch (creates none).
+        ps.add_box_feature(BoxParameters {
+            size: [1.0, 2.0, 3.0],
+            position: [0.0; 3],
+        })
+        .unwrap();
+        ps.add_sketch_feature(Sketch::new(SketchPlane::Top));
+        let mut kernel = TruckKernel::new();
+        let eval = evaluate(&mut kernel, &doc).unwrap();
+        // Only the box's body is evaluated; the sketch contributes no solid.
+        assert_eq!(eval.bodies.len(), 1);
+        let box_body = doc.part_studios[0].features[0].outputs[0];
+        assert_eq!(eval.bodies[0].body_id, box_body);
+    }
+
+    #[test]
+    fn sketch_only_document_evaluates_to_no_bodies() {
+        use forge_sketch::{Sketch, SketchPlane};
+        let mut doc = Document::new("Sketch Only");
+        let studio = doc.add_part_studio("Part Studio 1");
+        doc.part_studio_mut(studio)
+            .unwrap()
+            .add_sketch_feature(Sketch::new(SketchPlane::Top));
+        let mut kernel = TruckKernel::new();
+        let eval = evaluate(&mut kernel, &doc).unwrap();
+        assert!(eval.bodies.is_empty());
     }
 }

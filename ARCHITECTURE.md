@@ -43,7 +43,7 @@ Boundaries (non-negotiable):
 | `forge-wasm` | wasm-bindgen bridge: `WasmKernel`, `TriMesh` JS-facing API, mesh export. | Implemented (Phase 0, minimal) |
 | `forge-doc` | Document model: Document, PartStudio, Body, Feature; versioned serialization (ADR-0004). | Implemented (Phase 1) |
 | `forge-features` | Feature definitions and evaluation (extrude, cut, revolve, …), ordered history execution, dependency graph (Phase 6). Seed-feature evaluation (box/cylinder) implemented in Phase 1. | Partial (Phase 1 seed evaluation; feature set Phase 3+) |
-| `forge-sketch` | 2D sketch geometry, constraint system, solver, DOF analysis. | Phase 2 (next) |
+| `forge-sketch` | 2D sketch geometry, constraint system (19 kinds), in-house Levenberg–Marquardt solver, rank-based DOF analysis (ADR-0006). | Implemented (Phase 2, Rust side) |
 
 Naming may adjust in Phase 0/1; responsibilities may not move across the
 kernel/UI boundary without an ADR.
@@ -59,6 +59,10 @@ kernel/UI boundary without an ADR.
 - **Feature** — an ordered, parameterized operation in a Part Studio's
   history (primitive, extrude, cut, …). Features reference sketches and
   bodies by stable IDs.
+- **Sketch** — a 2D parametric profile (entities + constraints) solved by
+  `forge-sketch` (ADR-0006). A `FeatureKind::Sketch` holds the solved
+  geometry and produces **no solid**; later 3D features (Phase 3+) will
+  reference sketches by ID to build bodies.
 
 Details: `docs/architecture/DOCUMENT_MODEL.md`, `FEATURE_ENGINE.md`.
 
@@ -95,12 +99,12 @@ the pipeline.
   (`crates/forge-doc/tests/persistence.rs`, E2E AC-1.4) and remain
   mandatory from Phase 1 on.
 
-## 7. Current Implementation State (as of Phase 1 completion, 2026-12-07)
+## 7. Current Implementation State (as of Phase 2 in progress, 2026-12-07)
 
 | Component | State |
 |---|---|
 | Documentation foundation | Implemented (bootstrap) |
-| Rust workspace | 6 crates: forge-kernel, forge-kernel-truck, forge-demo, forge-wasm (Phase 0); forge-doc, forge-features (Phase 1, seed evaluation); forge-sketch pending (Phase 2) |
+| Rust workspace | 7 crates: forge-kernel, forge-kernel-truck, forge-demo, forge-wasm (Phase 0); forge-doc, forge-features (Phase 1, seed evaluation); **forge-sketch (Phase 2 — engine + document integration complete, Rust side; WASM API + sketch UI pending)** |
 | Web application | React 19 + TypeScript strict + Vite 6 + Three.js 0.187 product app (`web/src/`): document/studio/parts/feature-tree UI, viewport with orbit/pan/zoom + selection + edges, FS Access API save/load (Phase 1); Phase 0 demo preserved at `web/phase0/` |
 | Geometry kernel | **truck** via `forge-kernel-truck` (ADR-0003); OCCT/cadrum is the Phase 5 gate fallback |
 | WASM bridge | `forge-wasm` `Engine` API + wasm-bindgen 0.2.130; browser-facing engine 478,953 B gzipped |
