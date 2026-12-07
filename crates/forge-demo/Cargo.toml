@@ -1,0 +1,13 @@
+[package]
+name = "forge-demo"
+version = "0.1.0"
+edition = "2021"
+description = "Phase 0 demonstration slice and test harness over the forge-kernel facade"
+
+[dependencies]
+forge-kernel = { path = "../forge-kernel" }
+forge-kernel-truck = { path = "../forge-kernel-truck" }
+
+[[bin]]
+name = "forge-demo"
+path = "src/main.rs"

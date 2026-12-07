@@ -1,0 +1,5 @@
+# Rust build artifacts
+/target
+
+# Generated wasm-bindgen bindings (regenerate with scripts/build-wasm.sh)
+/web/pkg

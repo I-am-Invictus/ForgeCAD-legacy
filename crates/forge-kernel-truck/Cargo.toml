@@ -1,0 +1,12 @@
+[package]
+name = "forge-kernel-truck"
+version = "0.1.0"
+edition = "2021"
+description = "truck-based geometry-kernel adapter for the forge-kernel facade"
+
+[dependencies]
+forge-kernel = { path = "../forge-kernel" }
+truck-modeling = "0.6"
+truck-shapeops = "0.4"
+truck-meshalgo = { version = "0.4", features = ["tessellation"] }
+truck-polymesh = "0.6"

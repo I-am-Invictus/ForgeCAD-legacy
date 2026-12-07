@@ -32,6 +32,7 @@ completion requires Phase 7 UI for measurement tooling.
 ## Phase Summary
 
 ### Phase 0 — Technical Foundation
+**Status:** COMPLETE (2026-12-07, ADR-0003; see `docs/phases/PHASE_0.md` §7)
 **Goal:** De-risk the entire stack before building product features.
 - Evaluate Rust geometry kernel candidates (OCCT-based and alternatives).
 - Prove Rust → WASM → browser execution end to end.

@@ -1,15 +1,18 @@
 # DEVELOPMENT_SETUP.md — Development Environment Setup
 
-## 1. Current State (verified 2026-12-07)
+## 1. Current State (verified 2026-12-07, Phase 0)
 
 | Tool | Status |
 |---|---|
 | Git | Installed; repo initialized (branch `main`, remote `origin`) |
-| Node.js | v18.19.1 installed |
-| Rust toolchain | **NOT INSTALLED** — Phase 0 installs it (KL-001) |
-| WASM target | Not installed — Phase 0 adds `wasm32-unknown-unknown` |
+| Node.js | v18.19.1 installed (too old for current Playwright; Phase 1 E2E decision) |
+| Rust toolchain | **rustc 1.100.1 / cargo 1.100.1** via rustup (`~/.cargo/bin`; export PATH per shell) |
+| Rust components | `clippy`, `rustfmt` installed |
+| WASM targets | `wasm32-unknown-unknown`, `wasm32-wasip1`, `wasm32-wasip1-threads` (+ host `aarch64-unknown-linux-gnu`) |
+| wasm-bindgen-cli | **0.2.130** (matches the `wasm-bindgen` crate dependency in `forge-wasm`) |
+| Browser (headless verification) | Firefox 161.0 tarball + geckodriver 0.37.1 + Xvfb (see §5) |
 
-## 2. Phase 0 Setup Steps (to be executed and then verified here)
+## 2. Setup Steps (executed 2026-12-07; kept for reference)
 
 ```bash
 # Rust via rustup (stable)
@@ -17,40 +20,65 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
 rustup default stable
 rustup target add wasm32-unknown-unknown
+rustup component add clippy rustfmt
 
 # Verify
-rustc --version
-cargo --version
-rustup target list --installed   # must include wasm32-unknown-unknown
-```
+rustc --version        # rustc 1.100.1
+cargo --version        # cargo 1.100.1
+rustup target list --installed   # includes wasm32-unknown-unknown
 
-Record the exact `rustc`/`cargo` versions printed here once installed.
+# wasm-bindgen CLI matching the crate version
+cargo install wasm-bindgen-cli --locked   # 0.2.130
+```
 
 ## 3. Toolchain Decisions (finalized in Phase 0/1, recorded here)
 
 | Decision | Status |
 |---|---|
-| WASM packaging (wasm-pack vs. trunk vs. custom) | Phase 0 |
-| Web bundler/dev server (Vite planned) | Phase 1 |
-| E2E framework (Playwright planned) | Phase 1 |
-| Threading (single-threaded initially) | Phase 0/1 (see PERFORMANCE.md §3) |
+| WASM packaging | **wasm-bindgen-cli 0.2.130 directly** (no wasm-pack): `scripts/build-wasm.sh` |
+| Web bundler/dev server | Phase 1 (Vite planned); Phase 0 demo uses plain static serving |
+| E2E framework | Phase 1 (Playwright planned; needs Node 20+ — interim: geckodriver WebDriver, §5) |
+| Threading (single-threaded initially) | Confirmed Phase 0 (see PERFORMANCE.md §3) |
 
-## 4. Commands (placeholders until Phases 0/1 finalize them)
+## 4. Commands (verified 2026-12-07)
 
 ```bash
-# Rust (workspace created in Phase 0/1)
-cargo test --workspace
-cargo clippy --workspace -- -D warnings
-cargo fmt --check
-cargo bench            # where benchmarks exist
+export PATH="$HOME/.cargo/bin:$PATH"
 
-# WASM + web (finalize in Phase 0/1; scripts land in scripts/)
-# e.g.: scripts/build-wasm.sh, scripts/dev-web.sh — TBD
+# Rust gates (must all pass)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# WASM engine + web bindings
+scripts/build-wasm.sh
+
+# Native demo harness (analytic acceptance checks, prints timings)
+cargo run -p forge-demo --release
+
+# Serve the browser demo
+python3 -m http.server 8123 --bind 127.0.0.1 --directory web
+# then open http://127.0.0.1:8123/ (or capture headlessly, §5)
 ```
 
-Until these exist, follow the current phase doc's verification section.
+## 5. Headless Browser Verification (verified 2026-12-07)
 
-## 5. Environment Notes
+Plain `firefox --headless --screenshot` captures at the load event, before
+async WASM init finishes, and headless FF exhausts all GL drivers
+(`FEATURE_FAILURE_WEBGL_EXHAUSTED_DRIVERS`). Working recipe:
+
+1. Firefox 161.0 arm64 tarball from
+   `https://archive.mozilla.org/pub/firefox/releases/161.0/linux-aarch64/en-US/`
+   (the `download.mozilla.org` product URLs 404 for linux-arm64).
+2. geckodriver 0.37.1 (`linux-aarch64`) started **under `xvfb-run -a`** —
+   WebGL only initializes with an X display + Mesa swrast.
+3. Drive via WebDriver (`/session`, `/url`, `/execute/sync`, `/screenshot`);
+   wait for `#status` `data-state` to become `ready`/`error`.
+   Reference script: Phase 0 handoff (`/tmp/opencode/shot.py` pattern).
+4. The demo page ends its module with a `ready.txt` fetch so the load event
+   (and plain `--screenshot`) fires only after init completes.
+
+## 6. Environment Notes
 
 - If threading is ever enabled in WASM (SharedArrayBuffer), the dev server
   and any hosting must send COOP/COEP headers — document here before doing

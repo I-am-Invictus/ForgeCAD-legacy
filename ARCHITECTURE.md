@@ -35,13 +35,15 @@ Boundaries (non-negotiable):
 
 ## 2. Planned Rust Workspace *(target, finalized in Phases 0–1)*
 
-| Crate | Responsibility |
-|---|---|
-| `forge-kernel` | Abstraction facade over the chosen geometry kernel (Phase 0 decision, ADR). Solid, curve/surface, Boolean, tessellation APIs. Kernel-specific code isolated here. |
-| `forge-doc` | Document model: Document, PartStudio, Body, Feature; versioned serialization. |
-| `forge-features` | Feature definitions and evaluation (extrude, cut, revolve, …), ordered history execution, dependency graph (Phase 6). |
-| `forge-sketch` | 2D sketch geometry, constraint system, solver, DOF analysis. |
-| `forge-wasm` | wasm-bindgen bridge: JS-facing API, command dispatch, mesh export. |
+| Crate | Responsibility | State |
+|---|---|---|
+| `forge-kernel` | Abstraction facade over the geometry kernel: `GeometryKernel` trait, `KernelError`, `Mesh`, `SolidHandle`. Dependency-free. | Implemented (Phase 0) |
+| `forge-kernel-truck` | truck adapter (ADR-0003): solid creation, extrude, Booleans, tessellation; tessellation-derived volume/area; panic-catching Boolean boundary. | Implemented (Phase 0) |
+| `forge-demo` | Native demo harness + analytic acceptance tests (headless, no DOM). | Implemented (Phase 0) |
+| `forge-wasm` | wasm-bindgen bridge: `WasmKernel`, `TriMesh` JS-facing API, mesh export. | Implemented (Phase 0, minimal) |
+| `forge-doc` | Document model: Document, PartStudio, Body, Feature; versioned serialization. | Phase 1 |
+| `forge-features` | Feature definitions and evaluation (extrude, cut, revolve, …), ordered history execution, dependency graph (Phase 6). | Later |
+| `forge-sketch` | 2D sketch geometry, constraint system, solver, DOF analysis. | Phase 2 |
 
 Naming may adjust in Phase 0/1; responsibilities may not move across the
 kernel/UI boundary without an ADR.
@@ -62,11 +64,12 @@ Details: `docs/architecture/DOCUMENT_MODEL.md`, `FEATURE_ENGINE.md`.
 
 ## 4. Geometry Kernel Strategy
 
-Phase 0 evaluates candidates (OCCT via Rust bindings is the leading option;
-lighter custom/partial kernels are alternatives) and records the decision as
-an ADR with measurements. `forge-kernel` exposes a stable facade so the rest
-of the engine never depends on kernel-specific types. Details:
-`docs/architecture/GEOMETRY_KERNEL.md`.
+Phase 0 evaluated the candidates and selected **truck** (ADR-0003); cadrum/
+OCCT is the designated fallback behind a mandatory re-evaluation gate before
+Phase 5. `forge-kernel` exposes a stable facade so the rest of the engine
+never depends on kernel-specific types; truck-specific code lives in
+`forge-kernel-truck`. Details: `docs/architecture/GEOMETRY_KERNEL.md`,
+`docs/decisions/ADR-0003-geometry-kernel-truck.md`.
 
 ## 5. Rendering Pipeline
 
@@ -91,6 +94,8 @@ the pipeline.
 | Component | State |
 |---|---|
 | Documentation foundation | Implemented (bootstrap) |
-| Rust workspace | Not created (Phase 0/1) |
-| Web application | Not created (Phase 0/1) |
-| Geometry kernel | Not selected (Phase 0 decision) |
+| Rust workspace | 5 crates: forge-kernel, forge-kernel-truck, forge-demo, forge-wasm (Phase 0); forge-doc/forge-features/forge-sketch pending |
+| Web application | `web/index.html` demo page (Three.js r187 vendored); product UI is Phase 1+ |
+| Geometry kernel | **truck** via `forge-kernel-truck` (ADR-0003); OCCT/cadrum is the Phase 5 gate fallback |
+| WASM bridge | `forge-wasm` + wasm-bindgen 0.2.130; browser-facing engine 260,825 B gzipped |
+| Headless browser verification | geckodriver + Firefox 161 + Xvfb (procedure in Phase 0 handoff / DEVELOPMENT_SETUP §5) |
